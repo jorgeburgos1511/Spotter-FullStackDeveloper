@@ -1,0 +1,21 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Leaflet fix inside flex containers */
+.leaflet-container {
+  height: 100%;
+  width: 100%;
+  z-index: 0;
+}
+
+/* Smooth scrolling for results */
+html {
+  scroll-behavior: smooth;
+}
+
+/* ELD log print styles */
+@media print {
+  .no-print { display: none !important; }
+  .eld-sheet { page-break-inside: avoid; }
+}

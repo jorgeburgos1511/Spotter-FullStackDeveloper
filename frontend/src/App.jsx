@@ -127,7 +127,7 @@ export default function App() {
             {result && (
               <div className="space-y-8">
                 <TripSummary stats={result.trip_stats} route={result.route} />
-                <RouteMap route={result.route} />
+                <RouteMap route={result.route} stops={result.stops || []} />
                 <ELDLog logs={result.eld_logs} />
               </div>
             )}

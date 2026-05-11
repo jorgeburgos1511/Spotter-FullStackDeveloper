@@ -1,313 +1,293 @@
 import { useState } from 'react'
 
-// Visual config
-const W = 900
-const LABEL_W = 145
-const TOTAL_W = 52
+const W = 940
+const LABEL_W = 148
+const TOTAL_W = 54
 const GRID_W = W - LABEL_W - TOTAL_W
-const ROW_H = 36
-const TICK_H = 24
+const ROW_H = 38
+const TICK_H = 26
 const NUM_ROWS = 4
 const GRID_H = NUM_ROWS * ROW_H
-const HEADER_H = 22
+const HEADER_H = 24
 const SVG_H = HEADER_H + GRID_H
 
 const STATUSES = ['off_duty', 'sleeper_berth', 'driving', 'on_duty']
-const ROW_LABELS = ['1. Off Duty', '2. Sleeper Berth', '3. Driving', '4. On Duty\n(Not Driving)']
+const ROW_LABELS = ['1. Off Duty', '2. Sleeper Berth', '3. Driving', '4. On Duty (Not Driving)']
 
 const COLORS = {
-  off_duty:      { fill: '#f3f4f6', stroke: '#d1d5db', text: '#6b7280' },
-  sleeper_berth: { fill: '#bfdbfe', stroke: '#93c5fd', text: '#1d4ed8' },
-  driving:       { fill: '#1d4ed8', stroke: '#1e40af', text: '#ffffff' },
-  on_duty:       { fill: '#f59e0b', stroke: '#d97706', text: '#ffffff' },
+  off_duty:      { fill: '#f3f4f6', stroke: '#d1d5db', text: '#374151', row: '#fafafa' },
+  sleeper_berth: { fill: '#bfdbfe', stroke: '#60a5fa', text: '#1d4ed8', row: '#eff6ff' },
+  driving:       { fill: '#1d4ed8', stroke: '#1e3a8a', text: '#ffffff', row: '#f0f7ff' },
+  on_duty:       { fill: '#f59e0b', stroke: '#b45309', text: '#ffffff', row: '#fffbeb' },
 }
 
-function toX(hour) {
-  return LABEL_W + (hour / 24) * GRID_W
-}
+function toX(h) { return LABEL_W + (h / 24) * GRID_W }
 
-function formatHour(h) {
+function fmtHour(h) {
   if (h === 0 || h === 24) return 'Mid'
   if (h === 12) return 'Noon'
   return h > 12 ? `${h - 12}` : `${h}`
 }
 
-function formatTime(decHour) {
-  const h = Math.floor(decHour)
-  const m = Math.round((decHour - h) * 60)
+function fmtTime(dec) {
+  const h = Math.floor(dec)
+  const m = Math.round((dec % 1) * 60)
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`
 }
 
-function ELDGrid({ dayData }) {
-  const entries = dayData.entries || []
-  const totals = dayData.totals || {}
-
+// ── SVG Grid ─────────────────────────────────────────────────────────────────
+function ELDGrid({ entries, totals }) {
   return (
-    <svg
-      viewBox={`0 0 ${W} ${SVG_H}`}
-      width="100%"
-      className="block"
-      style={{ fontFamily: 'monospace' }}
-    >
-      {/* Grid background */}
-      <rect x={LABEL_W} y={HEADER_H} width={GRID_W} height={GRID_H} fill="white" />
+    <svg viewBox={`0 0 ${W} ${SVG_H}`} width="100%" style={{ fontFamily: 'monospace, Courier New' }}>
+      {/* outer border */}
+      <rect x={0} y={HEADER_H} width={W} height={GRID_H} fill="white" stroke="#374151" strokeWidth="1" />
 
-      {/* Hour column lines + header labels */}
+      {/* hour grid lines + labels */}
       {Array.from({ length: 25 }, (_, h) => {
         const x = toX(h)
-        const isMajor = h === 0 || h === 12 || h === 24
-        const isMid = h % 6 === 0
+        const major = h === 0 || h === 12 || h === 24
+        const mid6  = h % 6 === 0
         return (
           <g key={h}>
-            <line
-              x1={x} y1={HEADER_H}
-              x2={x} y2={HEADER_H + GRID_H}
-              stroke={isMajor ? '#374151' : isMid ? '#9ca3af' : '#e5e7eb'}
-              strokeWidth={isMajor ? 1.5 : 0.8}
+            <line x1={x} y1={HEADER_H} x2={x} y2={HEADER_H + GRID_H}
+              stroke={major ? '#1f2937' : mid6 ? '#9ca3af' : '#e5e7eb'}
+              strokeWidth={major ? 1.5 : mid6 ? 0.8 : 0.5}
             />
             {h < 24 && (
-              <text
-                x={x + (GRID_W / 24) / 2}
-                y={HEADER_H - 5}
-                textAnchor="middle"
-                fontSize="9"
-                fill={isMajor ? '#374151' : '#6b7280'}
-                fontWeight={isMajor ? 'bold' : 'normal'}
-              >
-                {formatHour(h)}
+              <text x={x + GRID_W / 48} y={HEADER_H - 6} textAnchor="middle"
+                fontSize={major ? '9.5' : '8.5'} fontWeight={major ? 'bold' : 'normal'}
+                fill={major ? '#1f2937' : '#6b7280'}>
+                {fmtHour(h)}
               </text>
             )}
-            {/* 30-min sub-tick */}
+            {/* 30-min sub mark */}
             {h < 24 && (
-              <line
-                x1={toX(h + 0.5)} y1={HEADER_H + GRID_H - 6}
-                x2={toX(h + 0.5)} y2={HEADER_H + GRID_H}
-                stroke="#d1d5db" strokeWidth="0.6"
-              />
+              <line x1={toX(h + 0.5)} y1={HEADER_H + GRID_H - 8}
+                    x2={toX(h + 0.5)} y2={HEADER_H + GRID_H}
+                stroke="#d1d5db" strokeWidth="0.5" />
             )}
           </g>
         )
       })}
 
-      {/* Row dividers and labels */}
+      {/* rows */}
       {STATUSES.map((status, ri) => {
         const y = HEADER_H + ri * ROW_H
-        const lines = ROW_LABELS[ri].split('\n')
+        const col = COLORS[status]
+        const rowEntries = (entries || []).filter(e => e.status === status)
         return (
           <g key={status}>
-            {/* Row background stripe */}
-            <rect x={0} y={y} width={LABEL_W} height={ROW_H}
-              fill={ri % 2 === 0 ? '#f9fafb' : '#f3f4f6'} />
-            {/* Label */}
-            {lines.map((line, li) => (
-              <text
-                key={li}
-                x={LABEL_W - 6}
-                y={y + ROW_H / 2 + (lines.length === 1 ? 4 : li === 0 ? 0 : 10)}
-                textAnchor="end"
-                fontSize="9.5"
-                fill="#374151"
-                fontWeight="500"
-              >
-                {line}
-              </text>
-            ))}
-            {/* Row horizontal divider */}
-            <line x1={0} y1={y} x2={W} y2={y} stroke="#d1d5db" strokeWidth="0.5" />
+            {/* label bg */}
+            <rect x={0} y={y} width={LABEL_W} height={ROW_H} fill={col.row} />
+            <text x={LABEL_W - 8} y={y + ROW_H / 2 + 4} textAnchor="end"
+              fontSize="9.5" fill="#1f2937" fontWeight="600">
+              {ROW_LABELS[ri]}
+            </text>
 
-            {/* Activity fills for this status */}
-            {entries
-              .filter(e => e.status === status)
-              .map((e, ei) => {
-                const x1 = toX(e.start)
-                const x2 = toX(e.end)
-                const bw = Math.max(x2 - x1, 1)
-                const col = COLORS[status]
-                return (
-                  <g key={ei}>
-                    <rect
-                      x={x1} y={y + 3}
-                      width={bw} height={ROW_H - 6}
-                      fill={col.fill}
-                      stroke={col.stroke}
-                      strokeWidth="0.8"
-                      rx="2"
-                    />
-                    {/* Duration label if wide enough */}
-                    {bw > 30 && (
-                      <text
-                        x={x1 + bw / 2} y={y + ROW_H / 2 + 4}
-                        textAnchor="middle"
-                        fontSize="8"
-                        fill={col.text}
-                        fontWeight="bold"
-                      >
-                        {(e.end - e.start).toFixed(1)}h
-                      </text>
-                    )}
-                  </g>
-                )
-              })}
+            {/* row horizontal line */}
+            <line x1={0} y1={y} x2={W} y2={y} stroke="#d1d5db" strokeWidth="0.6" />
 
-            {/* Total hours */}
-            <rect x={W - TOTAL_W} y={y} width={TOTAL_W} height={ROW_H}
-              fill={ri % 2 === 0 ? '#f9fafb' : '#f3f4f6'} />
-            <text
-              x={W - TOTAL_W / 2} y={y + ROW_H / 2 + 4}
-              textAnchor="middle" fontSize="10" fill="#374151" fontWeight="bold"
-            >
-              {(totals[status] || 0).toFixed(1)}
+            {/* activity blocks */}
+            {rowEntries.map((e, ei) => {
+              const x1 = toX(e.start)
+              const bw = Math.max(toX(e.end) - x1, 1.5)
+              const dur = e.end - e.start
+              return (
+                <g key={ei}>
+                  <rect x={x1} y={y + 4} width={bw} height={ROW_H - 8}
+                    fill={col.fill} stroke={col.stroke} strokeWidth="0.8" rx="2" />
+                  {bw > 28 && (
+                    <text x={x1 + bw / 2} y={y + ROW_H / 2 + 4} textAnchor="middle"
+                      fontSize="7.5" fill={col.text} fontWeight="bold">
+                      {dur.toFixed(1)}h
+                    </text>
+                  )}
+                </g>
+              )
+            })}
+
+            {/* total col */}
+            <rect x={W - TOTAL_W} y={y} width={TOTAL_W} height={ROW_H} fill={col.row} />
+            <line x1={W - TOTAL_W} y1={y} x2={W - TOTAL_W} y2={y + ROW_H} stroke="#9ca3af" strokeWidth="0.6" />
+            <text x={W - TOTAL_W / 2} y={y + ROW_H / 2 + 4} textAnchor="middle"
+              fontSize="11" fill="#1f2937" fontWeight="bold">
+              {(totals?.[status] ?? 0).toFixed(1)}
             </text>
           </g>
         )
       })}
 
-      {/* Bottom border */}
-      <line x1={0} y1={HEADER_H + GRID_H} x2={W} y2={HEADER_H + GRID_H} stroke="#374151" strokeWidth="1" />
+      {/* bottom border of last row */}
+      <line x1={0} y1={HEADER_H + GRID_H} x2={W} y2={HEADER_H + GRID_H} stroke="#1f2937" strokeWidth="1" />
 
-      {/* Totals header */}
-      <text x={W - TOTAL_W / 2} y={HEADER_H - 5} textAnchor="middle" fontSize="8" fill="#6b7280">Hrs</text>
-
-      {/* Left border */}
+      {/* dividers */}
       <line x1={LABEL_W} y1={HEADER_H} x2={LABEL_W} y2={HEADER_H + GRID_H} stroke="#374151" strokeWidth="1" />
       <line x1={W - TOTAL_W} y1={HEADER_H} x2={W - TOTAL_W} y2={HEADER_H + GRID_H} stroke="#374151" strokeWidth="1" />
-      <line x1={0} y1={HEADER_H} x2={0} y2={HEADER_H + GRID_H} stroke="#374151" strokeWidth="1" />
-      <line x1={W} y1={HEADER_H} x2={W} y2={HEADER_H + GRID_H} stroke="#374151" strokeWidth="1" />
+
+      {/* header: "TOTAL HOURS" */}
+      <text x={W - TOTAL_W / 2} y={HEADER_H - 6} textAnchor="middle" fontSize="7" fill="#6b7280">TOTAL</text>
     </svg>
   )
 }
 
-function ELDSheet({ dayData, dayNumber, isExpanded, onToggle }) {
-  const totals = dayData.totals || {}
-  const totalHrs = Object.values(totals).reduce((a, b) => a + b, 0)
-  const drivingHrs = totals.driving || 0
-  const onDutyHrs = totals.on_duty || 0
-
-  // Collect remarks from entries with location/remarks
-  const remarks = (dayData.entries || [])
-    .filter(e => e.location || e.remarks)
-    .map(e => ({
-      time: formatTime(e.start),
-      location: e.location,
-      remarks: e.remarks,
-      status: e.status,
-    }))
+// ── FMCSA-style log header ────────────────────────────────────────────────────
+function LogHeader({ dayData, dayNumber }) {
+  const miles = dayData.miles_today ?? 0
+  const drivingTotal = dayData.totals?.driving ?? 0
 
   return (
-    <div className="eld-sheet bg-white border border-slate-300 rounded-xl overflow-hidden shadow-sm">
-      {/* Sheet header */}
-      <div
-        className="flex items-center justify-between px-4 py-3 bg-slate-800 cursor-pointer select-none"
-        onClick={onToggle}
-      >
-        <div className="flex items-center gap-3">
-          <span className="text-white font-bold text-sm">Day {dayNumber}</span>
-          <span className="text-slate-400 text-xs">Driver's Daily Log · 24 Hours</span>
+    <div className="border-b border-slate-200 bg-slate-50 px-4 py-3">
+      {/* top title bar */}
+      <div className="flex items-start justify-between mb-2">
+        <div>
+          <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">U.S. Dept of Transportation</p>
+          <p className="text-sm font-bold text-slate-800">Driver's Daily Log</p>
+          <p className="text-[10px] text-slate-400">One Calendar Day – 24 Hours</p>
         </div>
-        <div className="flex items-center gap-4">
-          {/* Mini stats */}
-          <div className="hidden sm:flex gap-3 text-xs">
-            {[
-              { label: 'Drive', val: drivingHrs, color: 'text-blue-300' },
-              { label: 'On Duty', val: onDutyHrs, color: 'text-amber-300' },
-              { label: 'Off', val: (totals.off_duty || 0), color: 'text-slate-400' },
-            ].map(({ label, val, color }) => (
-              <span key={label} className={`${color} font-mono`}>
-                {label}: {val.toFixed(1)}h
-              </span>
-            ))}
-          </div>
-          <svg
-            className={`w-4 h-4 text-white/60 transition-transform ${isExpanded ? 'rotate-180' : ''}`}
-            fill="none" viewBox="0 0 24 24" stroke="currentColor"
-          >
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-          </svg>
+        <div className="text-right text-[10px] text-slate-400 leading-relaxed">
+          <p>ORIGINAL – Submit to carrier within 13 days</p>
+          <p>DUPLICATE – Driver retains for 8 days</p>
         </div>
       </div>
 
-      {isExpanded && (
-        <>
-          {/* Log header info */}
-          <div className="px-4 pt-3 pb-1 grid grid-cols-3 gap-4 text-xs border-b border-slate-100">
-            <div>
-              <span className="text-slate-500">Date: </span>
-              <span className="font-semibold text-slate-700">Day {dayNumber}</span>
-            </div>
-            <div>
-              <span className="text-slate-500">Total Hours: </span>
-              <span className="font-semibold text-slate-700">{totalHrs.toFixed(1)}</span>
-            </div>
-            <div>
-              <span className="text-slate-500">Carrier: </span>
-              <span className="font-semibold text-slate-700">Property Carrier</span>
-            </div>
+      {/* fields grid */}
+      <div className="grid grid-cols-3 sm:grid-cols-5 gap-x-6 gap-y-2 text-xs">
+        <Field label="Date" value={`Day ${dayNumber}`} />
+        <Field label="Total Miles Driving Today" value={`${miles.toFixed(0)} mi`} />
+        <Field label="Vehicle Numbers" value="CMV-001" />
+        <Field label="Name of Carrier" value="Property Carrier" />
+        <Field label="Main Office Address" value="Home Terminal" />
+        <Field label="Driver Signature" value="____________________" mono />
+        <Field label="Co-Driver" value="None" />
+        <Field label="Shipping Doc #" value="BOL-00001" />
+        <Field label="24-hr Period Start" value="Midnight" />
+        <Field label="Home Terminal Time Zone" value="CST" />
+      </div>
+    </div>
+  )
+}
+
+function Field({ label, value, mono }) {
+  return (
+    <div className="border-b border-dotted border-slate-300 pb-1">
+      <p className="text-[9px] text-slate-400 uppercase tracking-wide leading-none mb-0.5">{label}</p>
+      <p className={`text-slate-700 font-medium text-xs ${mono ? 'font-mono' : ''}`}>{value}</p>
+    </div>
+  )
+}
+
+// ── Single ELD Sheet ──────────────────────────────────────────────────────────
+function ELDSheet({ dayData, dayNumber, isOpen, onToggle }) {
+  const totals = dayData.totals ?? {}
+  const remarks = (dayData.entries ?? [])
+    .filter(e => e.location || e.remarks)
+    .map(e => ({ time: fmtTime(e.start), location: e.location, remarks: e.remarks, status: e.status }))
+
+  return (
+    <div className="eld-sheet rounded-xl overflow-hidden border border-slate-300 shadow-sm bg-white">
+      {/* collapse header */}
+      <button
+        onClick={onToggle}
+        className="w-full flex items-center justify-between px-4 py-3 bg-slate-800 hover:bg-slate-700 transition-colors"
+      >
+        <div className="flex items-center gap-3">
+          <span className="text-white font-bold text-sm">Day {dayNumber}</span>
+          <span className="hidden sm:inline text-slate-400 text-xs">Driver's Daily Log – 24 Hours</span>
+        </div>
+        <div className="flex items-center gap-4">
+          <div className="hidden sm:flex gap-3 text-xs font-mono">
+            <span className="text-blue-300">Drive {totals.driving?.toFixed(1)}h</span>
+            <span className="text-amber-300">On-Duty {totals.on_duty?.toFixed(1)}h</span>
+            <span className="text-slate-400">Off {totals.off_duty?.toFixed(1)}h</span>
           </div>
+          <svg className={`w-4 h-4 text-white/60 transition-transform ${isOpen ? 'rotate-180' : ''}`}
+            fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+          </svg>
+        </div>
+      </button>
+
+      {isOpen && (
+        <>
+          <LogHeader dayData={dayData} dayNumber={dayNumber} />
 
           {/* Grid */}
-          <div className="px-2 pt-3 pb-1 overflow-x-auto">
-            <ELDGrid dayData={dayData} />
+          <div className="px-3 pt-4 pb-2 overflow-x-auto bg-white">
+            <ELDGrid entries={dayData.entries} totals={totals} />
           </div>
 
           {/* Color legend */}
-          <div className="flex flex-wrap gap-3 px-4 py-2 border-t border-slate-100">
-            {STATUSES.map(s => (
-              <div key={s} className="flex items-center gap-1.5 text-xs text-slate-600">
-                <span
-                  className="w-3 h-3 rounded inline-block border"
-                  style={{ background: COLORS[s].fill, borderColor: COLORS[s].stroke }}
-                />
-                {s === 'off_duty' ? 'Off Duty'
-                  : s === 'sleeper_berth' ? 'Sleeper Berth'
-                  : s === 'driving' ? 'Driving'
-                  : 'On Duty (Not Driving)'}
-              </div>
-            ))}
+          <div className="flex flex-wrap gap-4 px-4 py-2 border-t border-slate-100 bg-slate-50">
+            {STATUSES.map(s => {
+              const col = COLORS[s]
+              const labels = { off_duty: 'Off Duty', sleeper_berth: 'Sleeper Berth', driving: 'Driving', on_duty: 'On Duty (Not Driving)' }
+              return (
+                <div key={s} className="flex items-center gap-1.5 text-xs text-slate-600">
+                  <span className="w-3 h-3 rounded border inline-block"
+                    style={{ background: col.fill, borderColor: col.stroke }} />
+                  {labels[s]}
+                </div>
+              )
+            })}
           </div>
 
-          {/* Remarks */}
+          {/* Remarks section */}
           {remarks.length > 0 && (
-            <div className="px-4 py-3 border-t border-slate-100 bg-slate-50">
-              <p className="text-xs font-semibold text-slate-600 mb-2 uppercase tracking-wide">
-                Remarks
-              </p>
-              <div className="space-y-1.5">
+            <div className="px-4 py-3 border-t border-slate-200 bg-white">
+              <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-2">Remarks</p>
+              <div className="space-y-1.5 text-xs">
                 {remarks.map((r, i) => (
-                  <div key={i} className="flex gap-3 text-xs">
-                    <span className="text-slate-400 font-mono shrink-0 w-12">{r.time}</span>
-                    <span
-                      className="shrink-0 w-2 h-2 rounded-full mt-0.5"
-                      style={{ background: COLORS[r.status]?.fill, border: `1px solid ${COLORS[r.status]?.stroke}` }}
-                    />
-                    <span className="text-slate-600 font-medium">{r.location}</span>
-                    {r.remarks && (
-                      <span className="text-slate-400 italic">{r.remarks}</span>
-                    )}
+                  <div key={i} className="flex items-start gap-3">
+                    <span className="text-slate-400 font-mono shrink-0 w-11">{r.time}</span>
+                    <span className="w-2 h-2 rounded-full mt-0.5 shrink-0"
+                      style={{ background: COLORS[r.status]?.fill, border: `1px solid ${COLORS[r.status]?.stroke}` }} />
+                    <span className="text-slate-700 font-medium">{r.location}</span>
+                    {r.remarks && <span className="text-slate-400 italic">{r.remarks}</span>}
                   </div>
                 ))}
               </div>
             </div>
           )}
+
+          {/* Totals row */}
+          <div className="px-4 py-2 border-t border-slate-200 bg-slate-50 flex flex-wrap gap-6 text-xs">
+            <span className="font-semibold text-slate-500">Daily Totals:</span>
+            {STATUSES.map(s => {
+              const labels2 = { off_duty: 'Off Duty', sleeper_berth: 'Sleeper', driving: 'Driving', on_duty: 'On Duty' }
+              const col = COLORS[s]
+              return (
+                <div key={s} className="flex items-center gap-1">
+                  <span className="w-2 h-2 rounded-sm" style={{ background: col.fill, border: `1px solid ${col.stroke}` }} />
+                  <span className="text-slate-600">{labels2[s]}:</span>
+                  <span className="font-bold text-slate-800">{(totals[s] ?? 0).toFixed(1)}h</span>
+                </div>
+              )
+            })}
+            <div className="flex items-center gap-1">
+              <span className="text-slate-600">Total:</span>
+              <span className="font-bold text-slate-800">
+                {Object.values(totals).reduce((a, b) => a + b, 0).toFixed(1)}h
+              </span>
+            </div>
+          </div>
         </>
       )}
     </div>
   )
 }
 
+// ── Main export ───────────────────────────────────────────────────────────────
 export default function ELDLog({ logs }) {
   const [expanded, setExpanded] = useState(() => {
-    // Expand all by default (up to 4 days)
-    const initial = {}
-    if (logs) logs.slice(0, 4).forEach((_, i) => { initial[i] = true })
-    return initial
+    const init = {}
+    if (logs) logs.slice(0, 3).forEach((_, i) => { init[i] = true })
+    return init
   })
 
-  const toggle = (i) => setExpanded(prev => ({ ...prev, [i]: !prev[i] }))
+  if (!logs?.length) return null
 
-  if (!logs || logs.length === 0) return null
-
-  const totalDriving = logs.reduce((a, d) => a + (d.totals?.driving || 0), 0)
-  const totalOnDuty  = logs.reduce((a, d) => a + (d.totals?.on_duty  || 0), 0)
+  const totalDriving = logs.reduce((a, d) => a + (d.totals?.driving ?? 0), 0)
+  const totalOnDuty  = logs.reduce((a, d) => a + (d.totals?.on_duty  ?? 0), 0)
 
   return (
     <div>
@@ -315,8 +295,8 @@ export default function ELDLog({ logs }) {
         <h2 className="text-xl font-bold text-slate-800 flex items-center gap-2">
           <span>📋</span> ELD Daily Logs
         </h2>
-        <div className="text-xs text-slate-500 bg-white border border-slate-200 rounded-lg px-3 py-1.5">
-          {logs.length} day{logs.length > 1 ? 's' : ''} · {totalDriving.toFixed(1)}h driving · {totalOnDuty.toFixed(1)}h on-duty
+        <div className="text-xs text-slate-500 bg-white border border-slate-200 rounded-lg px-3 py-1.5 font-mono">
+          {logs.length} days · {totalDriving.toFixed(1)}h driving · {totalOnDuty.toFixed(1)}h on-duty
         </div>
       </div>
 
@@ -326,21 +306,31 @@ export default function ELDLog({ logs }) {
             key={dayData.day}
             dayData={dayData}
             dayNumber={dayData.day}
-            isExpanded={!!expanded[i]}
-            onToggle={() => toggle(i)}
+            isOpen={!!expanded[i]}
+            onToggle={() => setExpanded(p => ({ ...p, [i]: !p[i] }))}
           />
         ))}
       </div>
 
-      <div className="mt-4 p-4 bg-blue-50 border border-blue-200 rounded-xl text-xs text-blue-700">
-        <p className="font-semibold mb-1">FMCSA HOS Compliance Notes</p>
-        <ul className="space-y-0.5 text-blue-600">
-          <li>• 11-hour driving limit per shift</li>
-          <li>• 14-hour driving window from shift start</li>
-          <li>• 30-minute break after 8 cumulative driving hours</li>
-          <li>• 10-hour rest required between shifts</li>
-          <li>• 70-hour/8-day on-duty limit (property carrier)</li>
-        </ul>
+      {/* Expand/collapse all */}
+      <div className="flex gap-3 mt-3">
+        <button onClick={() => {
+          const all = {}; logs.forEach((_, i) => { all[i] = true }); setExpanded(all)
+        }} className="text-xs text-spotter-mid hover:underline">Expand all</button>
+        <span className="text-slate-300">|</span>
+        <button onClick={() => setExpanded({})} className="text-xs text-slate-400 hover:underline">Collapse all</button>
+      </div>
+
+      <div className="mt-5 p-4 bg-blue-50 border border-blue-200 rounded-xl text-xs text-blue-700">
+        <p className="font-bold mb-1.5">FMCSA HOS Rules Applied (§395, 70hr/8-day Property Carrier)</p>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-0.5 text-blue-600">
+          <span>• 11-hour driving limit per shift</span>
+          <span>• 14-hour driving window from shift start</span>
+          <span>• 30-min break after 8 cumulative drive hours</span>
+          <span>• 10-hour mandatory rest between shifts</span>
+          <span>• 70-hour/8-day on-duty cycle limit</span>
+          <span>• Fuel stop every 1,000 miles (30 min)</span>
+        </div>
       </div>
     </div>
   )
